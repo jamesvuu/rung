@@ -19,6 +19,7 @@ from .models import (
 )
 from .reviews import issue_cards
 from .skills import is_correct
+from .validation import has_earlier_duplicate
 
 # A standard denial code and reason for each skill category.
 DENIALS = {
@@ -52,19 +53,6 @@ PRIVATE_FIELDS = {
     "patient_first", "patient_last", "patient_dob", "patient_sex", "member_id", "date_of_service",
     "eligibility_note", "prior_auth_number", "referral_number",
 }  # fmt: skip
-
-
-def has_earlier_duplicate(claim):
-    """Whether the same patient already has a claim for the same date and CPT code."""
-    return Claim.objects.filter(
-        organization=claim.organization,
-        patient_first=claim.patient_first,
-        patient_last=claim.patient_last,
-        patient_dob=claim.patient_dob,
-        date_of_service=claim.date_of_service,
-        cpt_1=claim.cpt_1,
-        pk__lt=claim.pk,
-    ).exists()
 
 
 def denial_for(claim, category):

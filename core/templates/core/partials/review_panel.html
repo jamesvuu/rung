@@ -1,6 +1,9 @@
 {% load rung %}
 <div id="review-panel" class="review-content flex animate-fade-in flex-col gap-3"
      {% if auto_review %}hx-get="{% url 'claim_review' claim.pk %}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-indicator="#review-wrap"{% endif %}>
+  {% if not form_error %}
+    {% for card in cards %}{% if card.rule %}{% include "core/partials/issue_card.html" %}{% endif %}{% endfor %}
+  {% endif %}
   {% if form_error %}
   <div class="alert alert-error" role="alert">
     {% icon "circle-x" "mt-0.5 size-4" %}<span>Some fields need a fix before RUNG can check the claim. Look for the red messages in the form.</span>
@@ -16,7 +19,7 @@
   <button type="button" class="btn btn-secondary" hx-get="{% url 'claim_review' claim.pk %}" hx-target="#review-panel" hx-swap="outerHTML" hx-indicator="#review-wrap" hx-disabled-elt="this">{% icon "refresh-cw" %}Try again</button>
   {% elif review %}
     {% if cards %}
-    <p class="text-sm text-text">{{ review.result_json.summary|plain_fields }}</p>
+    {% if review.result_json.issues %}<p class="text-sm text-text">{{ review.result_json.summary|plain_fields }}</p>{% endif %}
     {% else %}
     <div class="flex animate-pop items-start gap-3 rounded-2xl bg-linear-to-br from-success-soft to-mint px-4 py-4 text-sm font-semibold text-success-strong">
       <span class="icon-tile size-9 bg-white">{% icon "circle-check" "size-5" %}</span>
@@ -32,7 +35,7 @@
       <div><p>RUNG suggests asking a specialist. That is a good call, not a failure.</p>{% if review.result_json.escalate_reason %}<p class="mt-1 font-normal">{{ review.result_json.escalate_reason|plain_fields }}</p>{% endif %}</div>
     </div>
     {% endif %}
-    {% for card in cards %}{% include "core/partials/issue_card.html" %}{% endfor %}
+    {% for card in cards %}{% if not card.rule %}{% include "core/partials/issue_card.html" %}{% endif %}{% endfor %}
   {% elif auto_review %}
     {% include "core/partials/review_skeleton.html" %}
   {% else %}

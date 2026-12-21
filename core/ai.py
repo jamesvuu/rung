@@ -25,7 +25,7 @@ class AIError(Exception):
     """The AI review could not be completed. The app shows a Try again message."""
 
 
-def ask(task: str, blocks: dict) -> tuple[dict, dict]:
+def ask(task: str, blocks: dict, *, record_usage=None) -> tuple[dict, dict]:
     """Send one AI request. Returns the parsed JSON reply and the token usage."""
     context = "\n".join(f"<{k}>\n{v}\n</{k}>" for k, v in blocks.items())
     master = (PROMPTS / "master.md").read_text()
@@ -40,6 +40,8 @@ def ask(task: str, blocks: dict) -> tuple[dict, dict]:
         r = httpx.post(URL, headers=headers, json=payload, timeout=60)
         r.raise_for_status()
         body = r.json()
+        if record_usage is not None:
+            record_usage(body.get("usage") or {})
         text = body["choices"][0]["message"]["content"].strip()
         text = text.strip("`").removeprefix("json").strip()
         try:

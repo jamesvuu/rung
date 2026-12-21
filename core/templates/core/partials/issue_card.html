@@ -6,6 +6,7 @@
     <span class="icon-tile size-9 bg-white text-forest">{% icon card.category|category_icon %}</span>
     <div class="flex flex-wrap items-center gap-2 pt-1.5">
       <span class="font-bold text-forest">{{ card.category_label }}</span>
+      {% if card.rule %}<span class="badge badge-neutral">Rule check</span>{% endif %}
       {% if card.confidence == "low" %}<span class="badge badge-neutral">Low confidence</span>{% endif %}
       {% if card.addressed %}<span class="badge badge-neutral">{% icon "check" "size-3.5" %}Changed since check</span>{% endif %}
     </div>

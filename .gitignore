@@ -5,3 +5,8 @@ db.sqlite3
 __pycache__/
 *.pyc
 static/css/output.css
+
+# Generated benchmark runs
+/cases.jsonl
+/pilot.jsonl
+/live.jsonl

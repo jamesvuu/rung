@@ -148,3 +148,61 @@ of the app keeps working.
 | `design-system/rung/MASTER.md` | The design system every template follows |
 | `static/` | Tailwind entry file, HTMX, Alpine.js, icons, and the logo |
 | `docs/` | The product requirements document |
+
+## Phase 1 — claim validation and evaluation
+
+Run locally after installing requirements. No database setup, model key or paid requests are needed for the default benchmark.
+
+```bash
+python manage.py test core.tests.test_validation
+python manage.py benchmark_claims --output cases.jsonl
+```
+
+The command generates 500 fictional claims, each with an earlier service and an answer key.
+The optional output is one JSON object per line. Use a fresh path for each run.
+Each of ten scenarios has 50 examples. They include clean visits, exact deadlines,
+expired windows, duplicates, missing member IDs, malformed provider IDs, invalid charges,
+zero units, note discrepancies and three simultaneous errors. The generator labels
+the mutations directly, without consulting the validators or simulated payer.
+
+### What the score means
+
+The unit is a unique (claim, field) pair. Precision is the fraction of flagged fields
+that belong in the answer key. Recall is the fraction of labeled fields found.
+Multiple warnings on a field count once. Correct explanations and suggested fixes are
+not graded. The offline baseline catches 450 of 500 labeled errors with zero false
+positives. It misses all 50 positive unit counts that disagree with the visit note.
+These are controlled regression fixtures, with repeated templates and artificial
+error frequencies. Results cannot establish performance on real claims.
+
+With an OpenRouter key configured, opt into a paid pilot before a full run.
+
+```bash
+python manage.py benchmark_claims --live --limit 10 --output pilot.jsonl
+python manage.py benchmark_claims --live --limit 500 --output live.jsonl
+```
+
+One model review per case supplies both AI-only predictions and the hybrid union
+of model and rule fields. Invalid JSON can trigger one extra request per case.
+Both strategies share the same API cost. The report sums provider-reported USD
+across responses, including retries, and returns null if pricing is missing.
+An API failure aborts scoring. Already completed lines remain in the output.
+Rule timing includes in-memory duplicate matching and validation. AI timing
+includes prompt assembly, network and parsing. Hybrid timing adds rule and union
+time to the shared AI measurement. Timings exclude database, rendering and file I/O.
+
+### Demo walkthrough
+
+Open CLM-1028 for the expired window or CLM-1029 for the later duplicate.
+Local checks are labeled **Rule check** and remain visible if the AI request fails.
+Compare CLM-1005, the original service, which should have no duplicate warning.
+The workspace matches earlier primary procedures by exact patient name, birth date,
+service date and primary code within the organization. This is a reason to investigate,
+not proof of duplicate billing. The benchmark supplies same-patient history in memory.
+Database scoping is tested separately. Filing uses the demo clock and configured day
+limits. Unknown windows are skipped. Provider ID checks cover format only.
+
+When explaining the design, distinguish the local rules from the AI review.
+A positive unit count can pass every numeric check while contradicting the note.
+Use the paired run to see whether the model catches that discrepancy and whether
+it introduces extra warnings on clean claims.

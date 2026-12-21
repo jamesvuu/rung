@@ -5,6 +5,7 @@ import re
 from .ai import latest_review, review_claim
 from .claims import ANSWER_KEY_FIELDS, CSV_COLUMNS, FORM_FIELDS, field_label
 from .models import Category, ClaimEvent, EventAction, WorkStatus
+from .validation import local_issues
 
 
 # Every claim field name with an underscore, such as icd10_primary, denial_code, or ndc_code.
@@ -22,39 +23,45 @@ def run_review(claim, user):
     """Review the claim. A new review updates the claim status and is logged."""
     before = latest_review(claim)
     review = review_claim(claim)
-    if before is None or review.pk != before.pk:
-        issues = review.result_json["issues"]
-        if claim.is_open:
-            claim.work_status = WorkStatus.NEEDS_FIX if issues else WorkStatus.READY
+    issues = issue_cards(claim, review)
+    new = before is None or review.pk != before.pk
+    status = WorkStatus.NEEDS_FIX if issues else WorkStatus.READY
+    if claim.is_open and (new or claim.work_status in (WorkStatus.READY, WorkStatus.NEEDS_FIX)):
+        if claim.work_status != status:
+            claim.work_status = status
             claim.save(update_fields=["work_status", "updated_at"])
+    if new:
         found = f"{len(issues)} issue{'s' if len(issues) != 1 else ''} found" if issues else "No issues found"
         ClaimEvent.objects.create(claim=claim, user=user, action=EventAction.CHECK, new_value=found)
     return review
 
 
 def issue_cards(claim, review):
-    """One card per AI issue. Real claims always get full help: the explanation, the fix, and its source.
+    """Recompute local findings even if AI is unavailable or cached.
 
     Help that fades with skill belongs to Daily Training, not to real claims.
     """
-    if review is None:
-        return []
-    since = claim.events.filter(created_at__gt=review.created_at)
-    edited = set(since.filter(action=EventAction.EDIT).values_list("field", flat=True))
+    issues = local_issues(claim)
+    edited = set()
+    if review:
+        since = claim.events.filter(created_at__gt=review.created_at)
+        edited = set(since.filter(action=EventAction.EDIT).values_list("field", flat=True))
+        issues.extend(review.result_json["issues"])
     cards = []
-    for index, issue in enumerate(review.result_json["issues"]):
+    for index, issue in enumerate(issues):
+        changed = set() if "rule" in issue else edited
         fields = [name for name in re.split(r"[^a-z0-9_]+", issue["field"].lower()) if name in FORM_FIELDS]
         cards.append(
             {
                 **issue,
                 "index": index,
                 "fields": fields,
-                "open_fields": [name for name in fields if name not in edited],
+                "open_fields": [name for name in fields if name not in changed],
                 "category_label": Category(issue["category"]).label if issue["category"] else "Claim",
                 "text": plain_fields(issue["full"]),
                 "minimal": plain_fields(issue["minimal"]),
                 # An issue counts as handled once every field it names has been changed since the review.
-                "addressed": bool(fields) and all(name in edited for name in fields),
+                "addressed": bool(fields) and all(name in changed for name in fields),
             }
         )
     return cards
