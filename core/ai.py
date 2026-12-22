@@ -11,6 +11,7 @@ from django.conf import settings
 
 from .claims import ANSWER_KEY_FIELDS, CSV_COLUMNS, similar_cases
 from .models import AIReview, Category, Claim, PayerRule
+from .redaction import PLACEHOLDER, Redactor
 
 logger = logging.getLogger(__name__)
 
@@ -104,15 +105,18 @@ def similar_cases_block(claim):
     return json.dumps(rows, indent=2) if rows else "none"
 
 
-def build_blocks(claim):
-    """The context blocks for a claim review, in the order the task prompt lists them."""
+def build_blocks(claim, redactor):
+    """The context blocks for a claim review, in the order the task prompt lists them.
+
+    Everything written about the patient goes through the redactor, so names and IDs never leave RUNG.
+    """
     return {
         "today": settings.DEMO_TODAY.isoformat(),
-        "claim": json.dumps(claim_block(claim), indent=2),
-        "clinical_note": claim.clinical_note or "none",
+        "claim": json.dumps(redactor.claim_block(claim_block(claim)), indent=2),
+        "clinical_note": redactor.text(claim.clinical_note) or "none",
         "payer_rules": payer_rules_block(claim),
         "patient_claims": patient_claims_block(claim),
-        "similar_cases": similar_cases_block(claim),
+        "similar_cases": redactor.text(similar_cases_block(claim)),
     }
 
 
@@ -152,6 +156,15 @@ def clean_review(data):
     }
 
 
+def restore_review(result, redactor):
+    """Put the real values back for the worker. A placeholder the AI made up is never offered as a value."""
+    result = redactor.restore(result)
+    for issue in result["issues"]:
+        if issue["suggested_value"] and PLACEHOLDER.search(issue["suggested_value"]):
+            issue["suggested_value"] = None
+    return result
+
+
 def latest_review(claim):
     return claim.reviews.first()
 
@@ -162,9 +175,10 @@ def review_claim(claim):
     latest = latest_review(claim)
     if latest and latest.claim_version_hash == version:
         return latest
+    redactor = Redactor(claim)
     try:
-        result, usage = ask("review_claim", build_blocks(claim))
-        result = clean_review(result)
+        result, usage = ask("review_claim", build_blocks(claim, redactor))
+        result = restore_review(clean_review(result), redactor)
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
         # Log the kind of failure only. The request headers hold the API key.
         logger.warning("AI review failed for %s: %s", claim.claim_id, type(error).__name__)

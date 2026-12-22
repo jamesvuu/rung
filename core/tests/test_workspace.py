@@ -7,6 +7,7 @@ from django.urls import NoReverseMatch, reverse
 from core import ai
 from core.claims import ANSWER_KEY_FIELDS
 from core.models import AIReview, Category, Claim, ClaimEvent, EventAction, HelpLevel, SkillRecord, WorkStatus
+from core.redaction import Redactor
 from core.tests.base import SeededTestCase, make_user
 from core.reviews import plain_fields
 from core.tests.test_ai_client import API_KEY, ISSUE, NEEDS_FIX, READY, api_error, reply
@@ -331,13 +332,14 @@ class ReviewFactsTests(WorkspaceTestCase):
     """The AI can only flag these four problems if the blocks give it the facts. These check the facts are sent."""
 
     def blocks(self, claim_id):
-        return ai.build_blocks(Claim.objects.get(claim_id=claim_id))
+        claim = Claim.objects.get(claim_id=claim_id)
+        return ai.build_blocks(claim, Redactor(claim))
 
-    def test_clm_1024_member_id_rule_and_card_value_are_sent(self):
+    def test_clm_1024_shows_the_card_and_the_claim_disagree(self):
         blocks = self.blocks("CLM-1024")
-        self.assertEqual(json.loads(blocks["claim"])["member_id"], "3WK4EO1RT57")
+        self.assertEqual(json.loads(blocks["claim"])["member_id"], "[ID_1]")
         self.assertIn("never use the letters S, L, O, I, B, or Z", blocks["payer_rules"])
-        self.assertIn("3WK4E01RT57", blocks["clinical_note"])
+        self.assertIn("card reads [ID_2]", blocks["clinical_note"])
 
     def test_clm_1028_deadline_facts_are_sent(self):
         blocks = self.blocks("CLM-1028")
@@ -355,7 +357,7 @@ class ReviewFactsTests(WorkspaceTestCase):
     def test_clm_1022_inactive_coverage_is_sent(self):
         blocks = self.blocks("CLM-1022")
         self.assertEqual(json.loads(blocks["claim"])["eligibility_note"], "Inactive since 2026-08-31")
-        self.assertIn("CRX20093357", blocks["clinical_note"])
+        self.assertIn("Crestline Insurance PPO member [ID_2]", blocks["clinical_note"])
 
     def test_a_flag_from_the_ai_shows_on_the_right_field(self):
         self.claim = Claim.objects.get(claim_id="CLM-1024")

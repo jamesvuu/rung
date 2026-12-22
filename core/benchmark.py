@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from statistics import mean
 
 from .ai import claim_block
+from .redaction import Redactor
 from .validation import duplicate_key, validate
 
 TODAY = date(2026, 11, 16)
@@ -73,8 +74,9 @@ def blocks(claim, previous, limit):
     """Only visible fields and prior service context cross the model boundary."""
     history = dict(claim_id=previous.claim_id, date_of_service=str(previous.date_of_service),
                    cpt_codes=[previous.cpt_1], status="Paid")
-    return dict(today=str(TODAY), claim=json.dumps(claim_block(claim)),
-                clinical_note=claim.clinical_note, patient_claims=json.dumps([history]),
+    redactor = Redactor(claim)  # Masked the same way as a real review.
+    return dict(today=str(TODAY), claim=json.dumps(redactor.claim_block(claim_block(claim))),
+                clinical_note=redactor.text(claim.clinical_note), patient_claims=json.dumps([history]),
                 similar_cases="none", payer_rules=(
                     f"Demo policy: file within {limit} days inclusive. Flag late filing on date_of_service, "
                     "same-day duplicate procedures on cpt_1, missing member ID on member_id. "

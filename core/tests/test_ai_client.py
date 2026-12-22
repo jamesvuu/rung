@@ -8,6 +8,7 @@ from django.test import override_settings
 from core import ai
 from core.claims import ANSWER_KEY_FIELDS
 from core.models import AIReview, CaseEntry, Category, Claim
+from core.redaction import Redactor
 from core.tests.base import SEEDED_CLAIMS, SeededTestCase
 
 API_KEY = "sk-test-secret-key"
@@ -101,9 +102,10 @@ class AIClientTests(SeededTestCase):
         self.assertNotIn("assigned_to", block)
 
     def test_blocks_for_a_medicare_claim(self):
-        blocks = ai.build_blocks(self.claim("CLM-1024"))
+        claim = self.claim("CLM-1024")
+        blocks = ai.build_blocks(claim, Redactor(claim))
         self.assertEqual(blocks["today"], "2026-11-16")
-        self.assertIn("Scanned Medicare card reads 3WK4E01RT57", blocks["clinical_note"])
+        self.assertIn("Scanned Medicare card reads [ID_2]", blocks["clinical_note"])
         rules = blocks["payer_rules"]
         self.assertIn("Medicare IDs are 11 characters", rules)
         self.assertIn("(source: Medicare (real rule))", rules)
