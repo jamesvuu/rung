@@ -62,13 +62,13 @@ Everyone signs in with the password from `DEMO_PASSWORD`.
   see workers' Skill Passports, work their own claims (not scored), and open
   tickets to their admin under Messages.
 - **Organization Admins** can do everything a specialist can, and also manage the
-  organization on the Organization page: overview, employees (change roles,
+  organization on the Organization page: overview, claim results, employees (change roles,
   promote, deactivate or reactivate within the seat limit), worker performance,
   settings, and subscription. Admins can message any specialist.
 - **Start Using RUNG** under the sign in box walks through creating an
   organization (account, organization and company directory, employee seats,
   review). It is a demo: it cannot create an organization or save anything.
-- There are no prices or payments anywhere. Seat tiers are suggested packaging.
+- RUNG shows no prices or payments of its own. Claim results use billed charges. Seat tiers are suggested packaging.
 
 ## What is simulated
 
@@ -115,13 +115,38 @@ today's date, and the patient's other claims:
 
 | Claim | What the review should flag |
 |-------|-----------------------------|
-| CLM-1024 | The Medicare ID contains the letter O |
+| CLM-1024 | The ID on the card in the note differs from the claim (a local rule flags the letter O) |
 | CLM-1028 | The filing deadline has passed |
 | CLM-1029 | A duplicate of CLM-1005 |
 | CLM-1022 | Coverage was inactive on the date of service |
 
 If the AI cannot be reached, the review panel shows a Try again button and the rest
 of the app keeps working.
+
+## What the AI receives
+
+`core/redaction.py` masks a claim before it is sent. Names, birth dates, member IDs,
+authorization and referral numbers become placeholders such as `[PATIENT_LAST_1]` and
+`[ID_1]`, both in the claim fields and inside the clinical note. The birth date becomes
+an age. The same value always gets the same placeholder, so the AI can still notice that
+the card in the note does not match the claim. RUNG puts the real values back in the
+reply before the worker sees it. The mapping is never sent or saved.
+
+This is data minimization, not HIPAA de-identification. Dates of service, claim IDs,
+provider names, and free text that matches no pattern (a relative's name, a misspelled
+patient name) are still sent. Real patient data would also need a business associate
+agreement with every vendor that handles it.
+
+## Claim results
+
+The Organization page has a Claim results section for admins:
+
+- **Paid the first time:** claims paid with no denial, divided by all claims the payer
+  has answered. Fixing a denied claim later does not raise it.
+- **Denied, still open** and **Recovered after denial:** billed charges on denied claims.
+- **Deadline in under 30 days:** billed charges on unfinished claims close to the payer's
+  filing limit.
+- **Why claims were denied:** denial codes ranked by billed amount.
 
 ## Layout
 
@@ -132,6 +157,10 @@ of the app keeps working.
 | `core/models.py` | All models and their status and category choices |
 | `core/views/` | One module per screen: auth, queue, workspace, help requests, library, passport, upload |
 | `core/ai.py` | Prompt assembly and the OpenRouter client |
+| `core/redaction.py` | Masks patient names, birth dates, and IDs before an AI request, and restores them in the reply |
+| `core/identifiers.py` | NPI check digit, Medicare ID format, and the 8 minute rule |
+| `core/validation.py` | Local claim checks that need no AI |
+| `core/revenue.py` | Claim results for admins: first pass rate, denials, and recovered charges |
 | `core/reviews.py` | Turns a stored AI review into issue cards and flagged fields |
 | `core/skills.py` | Scoring, fading help levels, and Skill Passport numbers |
 | `core/claims.py` | Claim helpers: CSV rows, filing deadlines, audit log, similar cases |
@@ -160,7 +189,8 @@ python manage.py benchmark_claims --output cases.jsonl
 
 The command generates 500 fictional claims, each with an earlier service and an answer key.
 The optional output is one JSON object per line. Use a fresh path for each run.
-Each of ten scenarios has 50 examples. They include clean visits, exact deadlines,
+Each of ten scenarios has 50 examples. Some malformed provider IDs have ten digits with two
+swapped, which only the check digit catches. They include clean visits, exact deadlines,
 expired windows, duplicates, missing member IDs, malformed provider IDs, invalid charges,
 zero units, note discrepancies and three simultaneous errors. The generator labels
 the mutations directly, without consulting the validators or simulated payer.
@@ -200,7 +230,10 @@ The workspace matches earlier primary procedures by exact patient name, birth da
 service date and primary code within the organization. This is a reason to investigate,
 not proof of duplicate billing. The benchmark supplies same-patient history in memory.
 Database scoping is tested separately. Filing uses the demo clock and configured day
-limits. Unknown windows are skipped. Provider ID checks cover format only.
+limits. Unknown windows are skipped. Provider ID checks cover the format and check digit, not
+whether the provider exists. CLM-1024 (Medicare ID format) and CLM-1030 (8 minute rule) are
+also caught by local rules. The 8 minute rule runs only for Medicare Part B claims with one
+timed therapy line and one number of minutes in the note.
 
 When explaining the design, distinguish the local rules from the AI review.
 A positive unit count can pass every numeric check while contradicting the note.
