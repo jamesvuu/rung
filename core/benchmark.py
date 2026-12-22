@@ -38,7 +38,7 @@ def cases():
         row = dict(claim_id=f"SYN-{i:04}", patient_first="Demo", patient_last=f"Person{i}",
                    patient_dob=f"{rng.randint(1950, 2000)}-06-12", patient_sex="F",
                    payer_name=f"Fictional Plan {limit}", payer_type="Commercial",
-                   member_id=f"DEMO{i:06}", rendering_npi="1234567890", billing_npi="1234567890",
+                   member_id=f"DEMO{i:06}", rendering_npi="1234567893", billing_npi="1234567893",
                    date_of_service=str(service), rendering_provider="Demo Provider", place_of_service="11",
                    eligibility_note="Active", cpt_1="99213", units_1="1", charge_1=str(rng.randint(50, 250)),
                    icd10_primary="I10", clinical_note="Established patient. Hypertension follow-up. "
@@ -46,7 +46,7 @@ def cases():
         if scenario in ("missing", "mixed"):
             row["member_id"] = ""
         if scenario == "format":
-            row["rendering_npi"] = rng.choice(["123456789", "123456789X"])
+            row["rendering_npi"] = rng.choice(["123456789", "123456789X", "1243567893"])  # The last has two digits swapped.
         if scenario == "charge":
             row["charge_1"] = rng.choice(["0", "-1"])
         if scenario == "units":
@@ -78,7 +78,7 @@ def blocks(claim, previous, limit):
                 similar_cases="none", payer_rules=(
                     f"Demo policy: file within {limit} days inclusive. Flag late filing on date_of_service, "
                     "same-day duplicate procedures on cpt_1, missing member ID on member_id. "
-                    "Provider identifiers must have ten digits. Units and charges must be positive. "
+                    "Provider identifiers must have ten digits and a valid check digit. Units and charges must be positive. "
                     "Units must match the visit count documented in the note. "
                     "Return one exact field per issue."))
 

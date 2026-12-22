@@ -363,7 +363,9 @@ class ReviewFactsTests(WorkspaceTestCase):
         self.review({**NEEDS_FIX, "issues": [flag]})
         response = self.client.get(reverse("claim", args=[self.claim.pk]))
         hints = {item["field"].name: item["hint"] for group in response.context["groups"] for item in group["fields"]}
-        self.assertEqual(hints["member_id"], flag["full"])
+        # The Medicare ID format rule flags the same field, so both explanations show.
+        self.assertIn("does not match the Medicare ID format", hints["member_id"])
+        self.assertIn(flag["full"], hints["member_id"])
         self.assertContains(response, "Eligibility")
 
 
