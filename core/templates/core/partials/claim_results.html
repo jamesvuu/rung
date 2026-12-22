@@ -1,0 +1,35 @@
+{% load rung %}
+<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+  <div class="rounded-2xl bg-pastel-mint p-5"><p class="text-xs font-semibold text-muted">Paid the first time</p><p class="code mt-1 text-2xl font-semibold text-forest">{% if results.first_pass_rate is None %}&ndash;{% else %}{{ results.first_pass_rate }}%{% endif %}</p><p class="mt-1 text-xs text-muted">{{ results.paid_first_time }} of {{ results.answered }} answered claims</p></div>
+  <div class="rounded-2xl bg-pastel-rose p-5"><p class="text-xs font-semibold text-muted">Denied, still open</p><p class="code mt-1 text-2xl font-semibold text-forest">${{ results.outstanding.amount|floatformat:"2g" }}</p><p class="mt-1 text-xs text-muted">{{ results.outstanding.count }} claim{{ results.outstanding.count|pluralize }} to fix or appeal</p></div>
+  <div class="rounded-2xl bg-pastel-sky p-5"><p class="text-xs font-semibold text-muted">Recovered after denial</p><p class="code mt-1 text-2xl font-semibold text-forest">${{ results.recovered.amount|floatformat:"2g" }}</p><p class="mt-1 text-xs text-muted">{% if results.recovery_rate is None %}No denials yet{% else %}{{ results.recovery_rate }}% of all denied charges{% endif %}</p></div>
+  <div class="rounded-2xl bg-pastel-peach p-5"><p class="text-xs font-semibold text-muted">Deadline in under {{ results.closing_soon_days }} days</p><p class="code mt-1 text-2xl font-semibold text-forest">${{ results.closing_soon.amount|floatformat:"2g" }}</p><p class="mt-1 text-xs text-muted">{{ results.closing_soon.count }} unfinished claim{{ results.closing_soon.count|pluralize }}{% if results.expired.count %}, plus {{ results.expired.count }} already past the deadline{% endif %}</p></div>
+</div>
+
+<section class="card mt-5">
+  <div class="border-b border-border p-5">
+    <h2 class="card-title flex items-center gap-3"><span class="icon-tile">{% icon "chart-column" "size-5" %}</span>Why claims were denied</h2>
+    <p class="mt-1 text-sm text-muted">Largest billed amount first. Use it to choose what to train on next.</p>
+  </div>
+  {% if results.reasons %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th scope="col">Code</th><th scope="col">Reason</th><th scope="col">Claims</th><th scope="col">Denied</th><th scope="col">Recovered</th></tr></thead>
+      <tbody>
+        {% for row in results.reasons %}
+        <tr>
+          <td class="code font-semibold whitespace-nowrap text-forest">{{ row.code }}</td>
+          <td class="min-w-56">{{ row.reason }}<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-primary-soft" aria-hidden="true"><div class="h-full rounded-full bg-primary" style="width: {{ row.share }}%"></div></div></td>
+          <td class="code">{{ row.count }}</td>
+          <td class="code whitespace-nowrap">${{ row.amount|floatformat:"2g" }}</td>
+          <td class="code whitespace-nowrap">${{ row.recovered|floatformat:"2g" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% include "core/partials/empty_state.html" with icon="circle-check" title="No denials" text="Claims a payer denies will be grouped here by reason." %}
+  {% endif %}
+</section>
+<p class="alert alert-info mt-5">{% icon "info" "mt-0.5 size-4" %}<span>Amounts are billed charges, not payments. Payers usually pay less than the billed charge. Payer answers in this demo are simulated.</span></p>

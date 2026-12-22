@@ -1,4 +1,4 @@
-"""The Organization Admin's dashboard: overview, employees, performance, settings, and subscription.
+"""The Organization Admin's dashboard: overview, claim results, employees, performance, settings, and subscription.
 
 This is a demo. There are no prices or payments, and nothing here creates an organization.
 """
@@ -14,10 +14,12 @@ from django.views.decorators.http import require_POST
 from ..decorators import role_required
 from ..models import DONE_STATUSES, Claim, HelpRequest, RequestStatus, Role, SkillRecord
 from ..organizations import FEATURES, organization_of, tier_for
+from ..revenue import claim_results
 from ..skills import passport
 
 SECTIONS = [
     ("overview", "Overview", "building-2"),
+    ("results", "Claim results", "chart-column"),
     ("employees", "Employees", "users"),
     ("performance", "Performance", "trending-up"),
     ("settings", "Settings", "settings"),
@@ -94,6 +96,7 @@ def organization(request):
         "plan": plan,
         "features": [(label, key in org.features) for key, label in FEATURES.items()],
         "rows": rows,
+        "results": claim_results(org) if section == "results" else None,
         "ready_count": sum(row["ready"] for row in rows),
         "stats": {
             "claims_done": claims.filter(work_status__in=DONE_STATUSES).count(),
