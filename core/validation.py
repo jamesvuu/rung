@@ -57,8 +57,9 @@ def validate(claim, *, today, limit, duplicate):
     if original_medicare and claim.cpt_1 in TIMED_CODES and not claim.cpt_2 and claim.units_1:
         minutes = timed_minutes(claim.clinical_note)
         if minutes is not None and claim.units_1 != eight_minute_units(minutes):
+            units = eight_minute_units(minutes)
             flag("timed_units", "units_1", f"The note documents {minutes} minutes. Under Medicare's 8 minute rule that is "
-                 f"{eight_minute_units(minutes)} unit(s), not {claim.units_1}.", Category.FILING_RULES)
+                 f"{units} unit{'' if units == 1 else 's'}, not {claim.units_1}.", Category.FILING_RULES)
     for line in (1, 2):
         for prefix in ("charge", "units"):
             field = f"{prefix}_{line}"
